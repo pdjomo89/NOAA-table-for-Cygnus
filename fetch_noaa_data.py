@@ -489,6 +489,9 @@ for yr in overlay_years:
 avg_maxt_by_doy = {d: np.mean(v) for d, v in doy_maxt_all.items()}
 avg_mint_by_doy = {d: np.mean(v) for d, v in doy_mint_all.items()}
 avg_pcpn_by_doy = {d: np.mean(v) for d, v in doy_pcpn_all.items()}
+std_pcpn_by_doy = {d: np.std(v) for d, v in doy_pcpn_all.items()}
+pcpn_2std_upper = {d: avg_pcpn_by_doy[d] + 2 * std_pcpn_by_doy[d] for d in doy_pcpn_all}
+pcpn_2std_lower = {d: max(0, avg_pcpn_by_doy[d] - 2 * std_pcpn_by_doy[d]) for d in doy_pcpn_all}
 
 # Helper to build customdata with all 3 averages for hover
 def build_hover_data(yr, feature_key, record_idx):
@@ -591,11 +594,60 @@ fig_pcpn.add_trace(go.Scatter(
     line=dict(color="#2E7D32", width=3), customdata=avg_cdata,
     hovertemplate="Day: %{x}<br>Avg Max Temp: %{customdata[1]}°F<br>Avg Min Temp: %{customdata[2]}°F<br>Avg Precip: %{customdata[3]} in<extra>Average</extra>"
 ))
+std_d = sorted(doy_pcpn_all.keys())
+std_upper_v = [pcpn_2std_upper[d] for d in std_d]
+std_lower_v = [pcpn_2std_lower[d] for d in std_d]
+std_hover = "Day: %{x}<br>%{text}: %{y:.3f} in<extra></extra>"
+fig_pcpn.add_trace(go.Scatter(
+    x=std_d, y=std_upper_v, mode="lines", name="+2 Std Dev",
+    line=dict(color="black", width=2, dash="dash"),
+    text=["Avg + 2σ"] * len(std_d), hovertemplate=std_hover
+))
+fig_pcpn.add_trace(go.Scatter(
+    x=std_d, y=std_lower_v, mode="lines", name="−2 Std Dev",
+    line=dict(color="red", width=2, dash="dash"),
+    text=["Avg − 2σ"] * len(std_d), hovertemplate=std_hover
+))
 fig_pcpn.update_layout(
-    title="Precipitation — All Years Overlaid (Day of Year)",
+    title="Precipitation (Bar) — All Years Overlaid (Day of Year)",
     xaxis=dict(title="Day of Year", tickvals=mo_ticks, ticktext=mo_labels, range=[1, 366]),
     yaxis=dict(title="Precipitation (in)", range=[0.01, 3]),
     barmode="overlay", hovermode="closest", template="plotly_white", height=500
+)
+
+# ---- Figure 3b: Year Overlay - Precipitation Scatter ----
+fig_pcpn_scatter = go.Figure()
+for yr in overlay_years:
+    cd, cv, cdata = build_hover_data(yr, "pcpn", 4)
+    fig_pcpn_scatter.add_trace(go.Scatter(
+        x=cd, y=cv, mode="markers",
+        name=str(yr), marker=dict(color=year_clrs[yr], size=4),
+        opacity=0.6, customdata=cdata,
+        hovertemplate=avg_hover
+    ))
+avg_d = sorted(doy_pcpn_all.keys())
+avg_v = [avg_pcpn_by_doy[d] for d in avg_d]
+avg_cdata = [["", f"{avg_maxt_by_doy.get(d,0):.1f}", f"{avg_mint_by_doy.get(d,0):.1f}", f"{avg_pcpn_by_doy[d]:.3f}"] for d in avg_d]
+fig_pcpn_scatter.add_trace(go.Scatter(
+    x=avg_d, y=avg_v, mode="lines", name="Average",
+    line=dict(color="#2E7D32", width=3), customdata=avg_cdata,
+    hovertemplate="Day: %{x}<br>Avg Max Temp: %{customdata[1]}°F<br>Avg Min Temp: %{customdata[2]}°F<br>Avg Precip: %{customdata[3]} in<extra>Average</extra>"
+))
+fig_pcpn_scatter.add_trace(go.Scatter(
+    x=std_d, y=std_upper_v, mode="lines", name="+2 Std Dev",
+    line=dict(color="black", width=2, dash="dash"),
+    text=["Avg + 2σ"] * len(std_d), hovertemplate=std_hover
+))
+fig_pcpn_scatter.add_trace(go.Scatter(
+    x=std_d, y=std_lower_v, mode="lines", name="−2 Std Dev",
+    line=dict(color="red", width=2, dash="dash"),
+    text=["Avg − 2σ"] * len(std_d), hovertemplate=std_hover
+))
+fig_pcpn_scatter.update_layout(
+    title="Precipitation (Scatter) — All Years Overlaid (Day of Year)",
+    xaxis=dict(title="Day of Year", tickvals=mo_ticks, ticktext=mo_labels, range=[1, 366]),
+    yaxis=dict(title="Precipitation (in)", range=[0.01, 3]),
+    hovermode="closest", template="plotly_white", height=500
 )
 
 # ---- Figure 4: Combined - Precip bars + Max/Min Temp lines ----
@@ -665,6 +717,16 @@ fig_combined.add_trace(go.Scatter(
     customdata=[["", f"{avg_maxt_by_doy.get(d,0):.1f}", f"{avg_mint_by_doy.get(d,0):.1f}", f"{avg_pcpn_by_doy[d]:.3f}"] for d in sorted(doy_pcpn_all.keys())],
     hovertemplate=combined_avg_hover
 ), secondary_y=False)
+fig_combined.add_trace(go.Scatter(
+    x=std_d, y=std_upper_v, mode="lines", name="Precip +2σ",
+    line=dict(color="black", width=2, dash="dash"),
+    text=["Avg + 2σ"] * len(std_d), hovertemplate=std_hover
+), secondary_y=False)
+fig_combined.add_trace(go.Scatter(
+    x=std_d, y=std_lower_v, mode="lines", name="Precip −2σ",
+    line=dict(color="red", width=2, dash="dash"),
+    text=["Avg − 2σ"] * len(std_d), hovertemplate=std_hover
+), secondary_y=False)
 
 fig_combined.update_layout(
     title="All Years Combined — Precipitation (Bar) & Max/Min Temperature (Line)",
@@ -682,6 +744,7 @@ combined_html = fig_combined.to_html(full_html=False, include_plotlyjs="cdn", di
 maxt_html = fig_maxt.to_html(full_html=False, include_plotlyjs=False, div_id="maxt-chart")
 mint_html = fig_mint.to_html(full_html=False, include_plotlyjs=False, div_id="mint-chart")
 pcpn_html = fig_pcpn.to_html(full_html=False, include_plotlyjs=False, div_id="pcpn-chart")
+pcpn_scatter_html = fig_pcpn_scatter.to_html(full_html=False, include_plotlyjs=False, div_id="pcpn-scatter-chart")
 
 filter_panel = """
 <div style="text-align:center; font-family:sans-serif; margin:20px 0; padding:15px;
@@ -715,8 +778,9 @@ function applyFilter() {
   var minVal = parseFloat(document.getElementById('precip-min').value);
   var maxVal = parseFloat(document.getElementById('precip-max').value);
 
-  // Update Precipitation chart y-axis
+  // Update Precipitation charts y-axis
   Plotly.relayout('pcpn-chart', {'yaxis.range': [minVal, maxVal]});
+  Plotly.relayout('pcpn-scatter-chart', {'yaxis.range': [minVal, maxVal]});
 
   // Update Combined chart precipitation y-axis (primary y)
   Plotly.relayout('combined-chart', {'yaxis.range': [minVal, maxVal]});
@@ -727,6 +791,7 @@ function resetFilter() {
   document.getElementById('precip-max').value = '';
 
   Plotly.relayout('pcpn-chart', {'yaxis.autorange': true});
+  Plotly.relayout('pcpn-scatter-chart', {'yaxis.autorange': true});
   Plotly.relayout('combined-chart', {'yaxis.autorange': true});
 }
 </script>
@@ -745,6 +810,8 @@ with open(html_path, "w") as f:
     f.write(mint_html)
     f.write("<hr>")
     f.write(pcpn_html)
+    f.write("<hr>")
+    f.write(pcpn_scatter_html)
     f.write("</body></html>")
 
 print(f"Interactive dashboard saved to {html_path}")
