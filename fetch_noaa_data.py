@@ -237,6 +237,8 @@ for key, label, ylabel in overlay_features:
     for yr in overlay_years:
         for d, v in zip(overlay_data[yr]["doy"], overlay_data[yr][key]):
             if v is not None:
+                if key == "pcpn" and v == 0:
+                    continue
                 doy_vals[d].append(v)
     avg_doys = sorted(doy_vals.keys())
     avg_vals = [np.mean(doy_vals[d]) for d in avg_doys]
@@ -370,7 +372,7 @@ ax1.set_xticklabels(month_labels)
 doy_pcpn_avg = defaultdict(list)
 for yr in overlay_years:
     for d, v in zip(overlay_data[yr]["doy"], overlay_data[yr]["pcpn"]):
-        if v is not None:
+        if v is not None and v != 0:
             doy_pcpn_avg[d].append(v)
 avg_pcpn_doys = sorted(doy_pcpn_avg.keys())
 avg_pcpn_vals = [np.mean(doy_pcpn_avg[d]) for d in avg_pcpn_doys]
@@ -482,7 +484,7 @@ for yr in overlay_years:
         if v is not None:
             doy_mint_all[d].append(v)
     for d, v in zip(overlay_data[yr]["doy"], overlay_data[yr]["pcpn"]):
-        if v is not None:
+        if v is not None and v != 0:
             doy_pcpn_all[d].append(v)
 avg_maxt_by_doy = {d: np.mean(v) for d, v in doy_maxt_all.items()}
 avg_mint_by_doy = {d: np.mean(v) for d, v in doy_mint_all.items()}
