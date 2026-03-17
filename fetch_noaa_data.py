@@ -156,7 +156,7 @@ def _to_float(v):
     except (ValueError, TypeError):
         return None
 
-overlay_data = defaultdict(lambda: {"doy": [], "maxt": [], "mint": [], "pcpn": []})
+overlay_data = defaultdict(lambda: {"doy": [], "maxt": [], "mint": [], "avgt": [], "pcpn": []})
 for record in result["data"]:
     dt = datetime.strptime(record[0], "%Y-%m-%d")
     yr = dt.year
@@ -164,6 +164,7 @@ for record in result["data"]:
     overlay_data[yr]["doy"].append(doy)
     overlay_data[yr]["maxt"].append(_to_float(record[1]))
     overlay_data[yr]["mint"].append(_to_float(record[2]))
+    overlay_data[yr]["avgt"].append(_to_float(record[3]))
     overlay_data[yr]["pcpn"].append(_to_float(record[4]))
 
 overlay_years = sorted(overlay_data.keys())
@@ -493,6 +494,17 @@ std_pcpn_by_doy = {d: np.std(v) for d, v in doy_pcpn_all.items()}
 pcpn_2std_upper = {d: avg_pcpn_by_doy[d] + 2 * std_pcpn_by_doy[d] for d in doy_pcpn_all}
 pcpn_2std_lower = {d: max(0, avg_pcpn_by_doy[d] - 2 * std_pcpn_by_doy[d]) for d in doy_pcpn_all}
 
+# Average temperature stats per day-of-year
+doy_avgt_all = defaultdict(list)
+for yr in overlay_years:
+    for d, v in zip(overlay_data[yr]["doy"], overlay_data[yr]["avgt"]):
+        if v is not None:
+            doy_avgt_all[d].append(v)
+avg_avgt_by_doy = {d: np.mean(v) for d, v in doy_avgt_all.items()}
+std_avgt_by_doy = {d: np.std(v) for d, v in doy_avgt_all.items()}
+avgt_2std_upper = {d: avg_avgt_by_doy[d] + 2 * std_avgt_by_doy[d] for d in doy_avgt_all}
+avgt_2std_lower = {d: avg_avgt_by_doy[d] - 2 * std_avgt_by_doy[d] for d in doy_avgt_all}
+
 # All-data precipitation stats (including zeros) for the second scatter plot
 doy_pcpn_all_with_zeros = defaultdict(list)
 for yr in overlay_years:
@@ -616,31 +628,6 @@ fig_pcpn.update_layout(
     barmode="overlay", hovermode="closest", template="plotly_white", height=500
 )
 
-# ---- Figure 3b: Year Overlay - Precipitation Scatter ----
-fig_pcpn_scatter = go.Figure()
-for yr in overlay_years:
-    cd, cv, cdata = build_hover_data(yr, "pcpn", 4)
-    fig_pcpn_scatter.add_trace(go.Scatter(
-        x=cd, y=cv, mode="markers",
-        name=str(yr), marker=dict(color=year_clrs[yr], size=4),
-        opacity=0.6, customdata=cdata,
-        hovertemplate=avg_hover
-    ))
-avg_d = sorted(doy_pcpn_all.keys())
-avg_v = [avg_pcpn_by_doy[d] for d in avg_d]
-avg_cdata = [["", f"{avg_maxt_by_doy.get(d,0):.1f}", f"{avg_mint_by_doy.get(d,0):.1f}", f"{avg_pcpn_by_doy[d]:.3f}"] for d in avg_d]
-fig_pcpn_scatter.add_trace(go.Scatter(
-    x=avg_d, y=avg_v, mode="lines", name="Average",
-    line=dict(color="#2E7D32", width=3), customdata=avg_cdata,
-    hovertemplate="Day: %{x}<br>Avg Max Temp: %{customdata[1]}°F<br>Avg Min Temp: %{customdata[2]}°F<br>Avg Precip: %{customdata[3]} in<extra>Average</extra>"
-))
-fig_pcpn_scatter.update_layout(
-    title="Precipitation (Scatter) — Non-Zero Avg & ±2σ (Day of Year)",
-    xaxis=dict(title="Day of Year", tickvals=mo_ticks, ticktext=mo_labels, range=[1, 366]),
-    yaxis=dict(title="Precipitation (in)", range=[0.01, 3]),
-    hovermode="closest", template="plotly_white", height=500
-)
-
 # ---- Figure 3c: Precipitation Scatter - All Data (including zeros) ±2σ ----
 fig_pcpn_scatter_all = go.Figure()
 for yr in overlay_years:
@@ -676,6 +663,44 @@ fig_pcpn_scatter_all.update_layout(
     xaxis=dict(title="Day of Year", tickvals=mo_ticks, ticktext=mo_labels, range=[1, 366]),
     yaxis=dict(title="Precipitation (in)", range=[0.01, 3]),
     hovermode="closest", template="plotly_white", height=500
+)
+
+# ---- Figure 5: Average Temperature Scatter - All Data ±2σ ----
+fig_avgt_scatter = go.Figure()
+for yr in overlay_years:
+    cd, cv, cdata = build_hover_data(yr, "avgt", 3)
+    fig_avgt_scatter.add_trace(go.Scatter(
+        x=cd, y=cv, mode="markers",
+        name=str(yr), marker=dict(color=year_clrs[yr], size=4),
+        opacity=0.6, customdata=cdata,
+        hovertemplate=avg_hover
+    ))
+avgt_d = sorted(doy_avgt_all.keys())
+avgt_avg_v = [avg_avgt_by_doy[d] for d in avgt_d]
+avgt_upper_v = [avgt_2std_upper[d] for d in avgt_d]
+avgt_lower_v = [avgt_2std_lower[d] for d in avgt_d]
+avgt_avg_cdata = [["", f"{avg_maxt_by_doy.get(d,0):.1f}", f"{avg_mint_by_doy.get(d,0):.1f}", f"{avg_pcpn_by_doy.get(d,0):.3f}"] for d in avgt_d]
+fig_avgt_scatter.add_trace(go.Scatter(
+    x=avgt_d, y=avgt_avg_v, mode="lines", name="Average",
+    line=dict(color="black", width=3), customdata=avgt_avg_cdata,
+    hovertemplate="Day: %{x}<br>Avg Temp: %{y:.1f}°F<br>Avg Max Temp: %{customdata[1]}°F<br>Avg Min Temp: %{customdata[2]}°F<extra>Average</extra>"
+))
+avgt_std_hover = "Day: %{x}<br>%{text}: %{y:.1f}°F<extra></extra>"
+fig_avgt_scatter.add_trace(go.Scatter(
+    x=avgt_d, y=avgt_upper_v, mode="lines", name="+2 Std Dev",
+    line=dict(color="red", width=2, dash="solid"),
+    text=["Avg + 2σ"] * len(avgt_d), hovertemplate=avgt_std_hover
+))
+fig_avgt_scatter.add_trace(go.Scatter(
+    x=avgt_d, y=avgt_lower_v, mode="lines", name="−2 Std Dev",
+    line=dict(color="blue", width=2, dash="solid"),
+    text=["Avg − 2σ"] * len(avgt_d), hovertemplate=avgt_std_hover
+))
+fig_avgt_scatter.update_layout(
+    title="Average Temperature (Scatter) — All Data Avg & ±2σ (Day of Year)",
+    xaxis=dict(title="Day of Year", tickvals=mo_ticks, ticktext=mo_labels, range=[1, 366]),
+    yaxis=dict(title="Temperature (°F)"),
+    hovermode="closest", template="plotly_white", height=650
 )
 
 # ---- Figure 4: Combined - Precip bars + Max/Min Temp lines ----
@@ -772,8 +797,8 @@ combined_html = fig_combined.to_html(full_html=False, include_plotlyjs="cdn", di
 maxt_html = fig_maxt.to_html(full_html=False, include_plotlyjs=False, div_id="maxt-chart")
 mint_html = fig_mint.to_html(full_html=False, include_plotlyjs=False, div_id="mint-chart")
 pcpn_html = fig_pcpn.to_html(full_html=False, include_plotlyjs=False, div_id="pcpn-chart")
-pcpn_scatter_html = fig_pcpn_scatter.to_html(full_html=False, include_plotlyjs=False, div_id="pcpn-scatter-chart")
 pcpn_scatter_all_html = fig_pcpn_scatter_all.to_html(full_html=False, include_plotlyjs=False, div_id="pcpn-scatter-all-chart")
+avgt_scatter_html = fig_avgt_scatter.to_html(full_html=False, include_plotlyjs=False, div_id="avgt-scatter-chart")
 
 filter_panel = """
 <div style="text-align:center; font-family:sans-serif; margin:20px 0; padding:15px;
@@ -809,7 +834,6 @@ function applyFilter() {
 
   // Update Precipitation charts y-axis
   Plotly.relayout('pcpn-chart', {'yaxis.range': [minVal, maxVal]});
-  Plotly.relayout('pcpn-scatter-chart', {'yaxis.range': [minVal, maxVal]});
   Plotly.relayout('pcpn-scatter-all-chart', {'yaxis.range': [minVal, maxVal]});
 
   // Update Combined chart precipitation y-axis (primary y)
@@ -821,7 +845,6 @@ function resetFilter() {
   document.getElementById('precip-max').value = '';
 
   Plotly.relayout('pcpn-chart', {'yaxis.autorange': true});
-  Plotly.relayout('pcpn-scatter-chart', {'yaxis.autorange': true});
   Plotly.relayout('pcpn-scatter-all-chart', {'yaxis.autorange': true});
   Plotly.relayout('combined-chart', {'yaxis.autorange': true});
 }
@@ -840,9 +863,9 @@ with open(html_path, "w") as f:
     f.write("<hr>")
     f.write(mint_html)
     f.write("<hr>")
-    f.write(pcpn_html)
+    f.write(avgt_scatter_html)
     f.write("<hr>")
-    f.write(pcpn_scatter_html)
+    f.write(pcpn_html)
     f.write("<hr>")
     f.write(pcpn_scatter_all_html)
     f.write("</body></html>")
