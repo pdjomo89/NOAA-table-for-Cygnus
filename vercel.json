@@ -1,0 +1,5 @@
+{
+  "rewrites": [
+    { "source": "/", "destination": "/Show_Low_Climate_Interactive.html" }
+  ]
+}
