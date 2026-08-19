@@ -465,9 +465,10 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 import plotly.express as px
 
-# Color palette for years
-plotly_colors = px.colors.qualitative.Dark24 + px.colors.qualitative.Light24
-year_clrs = {yr: plotly_colors[i % len(plotly_colors)] for i, yr in enumerate(overlay_years)}
+# Every year is drawn in the same muted blue so the average and +/-2 sigma
+# lines stand out; individual years read as the spread behind them.
+YEAR_COLOR = "#90A4C8"
+year_clrs = {yr: YEAR_COLOR for yr in overlay_years}
 
 # Month tick positions and labels for day-of-year axis
 mo_ticks = [1, 32, 60, 91, 121, 152, 182, 213, 244, 274, 305, 335]
@@ -599,33 +600,60 @@ fig_mint.update_layout(
     hovermode="closest", template="plotly_white", height=500
 )
 
-# ---- Figure 3: Year Overlay - Precipitation ----
+# Reference styling for the precipitation charts: daily dots, dark mean line,
+# orange +2 sigma, single "Daily Obs." legend entry, no lower band.
+MEAN_COLOR = "#2C3E50"
+STD2_COLOR = "#E8792B"
+
+
+def daily_obs_legend_entry():
+    """Legend-only marker so 26 year traces collapse to one 'Daily Obs.' entry.
+
+    The year traces keep their own names (so hover still says which year) but are
+    hidden from the legend; sharing a legendgroup makes this entry toggle them all.
+    """
+    return go.Scatter(
+        x=[None], y=[None], mode="markers", name="Daily Obs.",
+        legendgroup="daily", showlegend=True,
+        marker=dict(color=YEAR_COLOR, size=6), hoverinfo="skip"
+    )
+
+
+# ---- Figure 3: Year Overlay - Precipitation (non-zero days) ----
 fig_pcpn = go.Figure()
 for yr in overlay_years:
     cd, cv, cdata = build_hover_data(yr, "pcpn", 4)
-    fig_pcpn.add_trace(go.Bar(
-        x=cd, y=cv,
-        name=str(yr), marker_color=year_clrs[yr],
-        opacity=0.5, customdata=cdata,
+    fig_pcpn.add_trace(go.Scatter(
+        x=cd, y=cv, mode="markers",
+        name=str(yr), marker=dict(color=year_clrs[yr], size=4),
+        legendgroup="daily", showlegend=False,
+        opacity=0.6, customdata=cdata,
         hovertemplate=avg_hover
     ))
+fig_pcpn.add_trace(daily_obs_legend_entry())
 avg_d = sorted(doy_pcpn_all.keys())
 avg_v = [avg_pcpn_by_doy[d] for d in avg_d]
 avg_cdata = [["", f"{avg_maxt_by_doy.get(d,0):.1f}", f"{avg_mint_by_doy.get(d,0):.1f}", f"{avg_pcpn_by_doy[d]:.3f}"] for d in avg_d]
 fig_pcpn.add_trace(go.Scatter(
-    x=avg_d, y=avg_v, mode="lines", name="Average",
-    line=dict(color="#2E7D32", width=3), customdata=avg_cdata,
-    hovertemplate="Day: %{x}<br>Avg Max Temp: %{customdata[1]}°F<br>Avg Min Temp: %{customdata[2]}°F<br>Avg Precip: %{customdata[3]} in<extra>Average</extra>"
+    x=avg_d, y=avg_v, mode="lines", name="Mean",
+    line=dict(color=MEAN_COLOR, width=2), customdata=avg_cdata,
+    hovertemplate="Day: %{x}<br>Avg Max Temp: %{customdata[1]}°F<br>Avg Min Temp: %{customdata[2]}°F<br>Avg Precip: %{customdata[3]} in<extra>Mean</extra>"
 ))
 std_d = sorted(doy_pcpn_all.keys())
 std_upper_v = [pcpn_2std_upper[d] for d in std_d]
-std_lower_v = [pcpn_2std_lower[d] for d in std_d]
+std_lower_v = [pcpn_2std_lower[d] for d in std_d]  # still used by the combined chart
 std_hover = "Day: %{x}<br>%{text}: %{y:.3f} in<extra></extra>"
+fig_pcpn.add_trace(go.Scatter(
+    x=std_d, y=std_upper_v, mode="lines", name="+2 Std Dev",
+    line=dict(color=STD2_COLOR, width=2),
+    text=["Avg + 2σ"] * len(std_d), hovertemplate=std_hover
+))
 fig_pcpn.update_layout(
-    title="Precipitation (Bar) — All Years Overlaid (Day of Year)",
+    title="Precipitation (in) — Non-Zero Days: Daily Obs, Mean & +2σ",
     xaxis=dict(title="Day of Year", tickvals=mo_ticks, ticktext=mo_labels, range=[1, 366]),
     yaxis=dict(title="Precipitation (in)", range=[0.01, 3]),
-    barmode="overlay", hovermode="closest", template="plotly_white", height=500
+    hovermode="closest", template="plotly_white", height=500,
+    legend=dict(orientation="h", yanchor="top", y=-0.18, xanchor="center", x=0.5)
 )
 
 # ---- Figure 3c: Precipitation Scatter - All Data (including zeros) ±2σ ----
@@ -635,34 +663,31 @@ for yr in overlay_years:
     fig_pcpn_scatter_all.add_trace(go.Scatter(
         x=cd, y=cv, mode="markers",
         name=str(yr), marker=dict(color=year_clrs[yr], size=4),
+        legendgroup="daily", showlegend=False,
         opacity=0.6, customdata=cdata,
         hovertemplate=avg_hover
     ))
+fig_pcpn_scatter_all.add_trace(daily_obs_legend_entry())
 all_d = sorted(doy_pcpn_all_with_zeros.keys())
 all_avg_v = [avg_pcpn_alldata[d] for d in all_d]
 all_upper_v = [pcpn_2std_upper_all[d] for d in all_d]
-all_lower_v = [pcpn_2std_lower_all[d] for d in all_d]
 all_avg_cdata = [["", f"{avg_maxt_by_doy.get(d,0):.1f}", f"{avg_mint_by_doy.get(d,0):.1f}", f"{avg_pcpn_alldata[d]:.3f}"] for d in all_d]
 fig_pcpn_scatter_all.add_trace(go.Scatter(
-    x=all_d, y=all_avg_v, mode="lines", name="Average (all data)",
-    line=dict(color="#2E7D32", width=3), customdata=all_avg_cdata,
-    hovertemplate="Day: %{x}<br>Avg Precip (all data): %{customdata[3]} in<extra>Average</extra>"
+    x=all_d, y=all_avg_v, mode="lines", name="Mean",
+    line=dict(color=MEAN_COLOR, width=2), customdata=all_avg_cdata,
+    hovertemplate="Day: %{x}<br>Avg Precip (all data): %{customdata[3]} in<extra>Mean</extra>"
 ))
 fig_pcpn_scatter_all.add_trace(go.Scatter(
     x=all_d, y=all_upper_v, mode="lines", name="+2 Std Dev",
-    line=dict(color="black", width=2, dash="dash"),
+    line=dict(color=STD2_COLOR, width=2),
     text=["Avg + 2σ"] * len(all_d), hovertemplate=std_hover
 ))
-fig_pcpn_scatter_all.add_trace(go.Scatter(
-    x=all_d, y=all_lower_v, mode="lines", name="−2 Std Dev",
-    line=dict(color="blue", width=2, dash="dash"),
-    text=["Avg − 2σ"] * len(all_d), hovertemplate=std_hover
-))
 fig_pcpn_scatter_all.update_layout(
-    title="Precipitation (Scatter) — All Data Avg & ±2σ (Day of Year)",
+    title="Precipitation (in) — All Data: Daily Obs, Mean & +2σ",
     xaxis=dict(title="Day of Year", tickvals=mo_ticks, ticktext=mo_labels, range=[1, 366]),
     yaxis=dict(title="Precipitation (in)", range=[0.01, 3]),
-    hovermode="closest", template="plotly_white", height=500
+    hovermode="closest", template="plotly_white", height=500,
+    legend=dict(orientation="h", yanchor="top", y=-0.18, xanchor="center", x=0.5)
 )
 
 # ---- Figure 5: Average Temperature Scatter - All Data ±2σ ----
@@ -800,6 +825,20 @@ pcpn_html = fig_pcpn.to_html(full_html=False, include_plotlyjs=False, div_id="pc
 pcpn_scatter_all_html = fig_pcpn_scatter_all.to_html(full_html=False, include_plotlyjs=False, div_id="pcpn-scatter-all-chart")
 avgt_scatter_html = fig_avgt_scatter.to_html(full_html=False, include_plotlyjs=False, div_id="avgt-scatter-chart")
 
+download_panel = """
+<div style="text-align:center; font-family:sans-serif; margin:20px 0;">
+  <a href="Show_Low_Climate_Dashboard.pdf" download
+     style="display:inline-block; padding:10px 26px; font-size:15px; font-weight:bold;
+            background:#1565C0; color:white; text-decoration:none; border-radius:5px;">
+    &#11015; Download PDF
+  </a>
+  <div style="color:#666; font-size:12px; margin-top:8px;">
+    All six charts, one per page. Legends list the average and &plusmn;2&sigma; series;
+    the individual years stay plotted but are left out of the legend.
+  </div>
+</div>
+"""
+
 filter_panel = """
 <div style="text-align:center; font-family:sans-serif; margin:20px 0; padding:15px;
             background:#f0f4f8; border-radius:10px; max-width:700px; margin-left:auto; margin-right:auto;
@@ -856,6 +895,7 @@ with open(html_path, "w") as f:
     f.write("<title>Show Low Muni AP — Interactive Climate Dashboard</title></head><body>")
     f.write("<h1 style='text-align:center;font-family:sans-serif;'>Show Low Muni AP, AZ — Interactive Climate Dashboard (2001–2026)</h1>")
     f.write("<p style='text-align:center;font-family:sans-serif;color:#666;'>Hover over any point to see values. Click legend items to toggle years on/off.</p>")
+    f.write(download_panel)
     f.write(filter_panel)
     f.write(combined_html)
     f.write("<hr>")
